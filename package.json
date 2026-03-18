@@ -1,0 +1,28 @@
+{
+  "name": "bot-wpp-noticias",
+  "version": "1.0.0",
+  "description": "Bot WhatsApp que resume as principais notícias do dia anterior via IA (GPT-4o)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "send:now": "node src/index.js --now",
+    "pm2:start": "pm2 start ecosystem.config.cjs --update-env",
+    "pm2:stop": "pm2 stop bot-wpp-noticias",
+    "pm2:restart": "pm2 restart bot-wpp-noticias --update-env",
+    "pm2:logs": "pm2 logs bot-wpp-noticias",
+    "pm2:status": "pm2 status"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "node-cron": "^3.0.3",
+    "openai": "^4.47.1",
+    "qrcode-terminal": "^0.12.0",
+    "rss-parser": "^3.13.0",
+    "whatsapp-web.js": "^1.34.6"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0",
+    "pm2": "^5.4.3"
+  }
+}

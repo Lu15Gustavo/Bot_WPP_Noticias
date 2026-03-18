@@ -1,0 +1,20 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente (NUNCA versionar este arquivo)
+.env
+
+# Logs
+*.log
+logs/
+
+# Runtime do bot (não versionar)
+pm2home/
+.scheduler-state.json
+.wwebjs_auth/
+.wwebjs_auth_v2/
+.wwebjs_cache/
+
+# Sistema Operacional
+.DS_Store
+Thumbs.db
