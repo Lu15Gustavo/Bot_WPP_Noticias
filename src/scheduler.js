@@ -8,7 +8,7 @@ const fs   = require('fs');
 const path = require('path');
 const { fetchNews }     = require('./newsService');
 const { summarizeNews } = require('./aiService');
-const { sendMessage }   = require('./bot');
+const { sendMessage, waitForClientReady }   = require('./bot');
 const { getAllRecipients } = require('./subscribersService');
 
 const MAX_NEWS        = parseInt(process.env.MAX_NEWS || '10', 10);
@@ -114,6 +114,8 @@ async function runDailyDigest(options = {}) {
   isDigestRunning = true;
   console.log('\n[scheduler] ====== Iniciando resumo diário ======');
   try {
+    await waitForClientReady();
+
     const news    = await fetchNews(MAX_NEWS);
     const summary = await summarizeNews(news, MAX_NEWS);
 

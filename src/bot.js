@@ -58,19 +58,115 @@ client.on('disconnected',  (reason) => {
 });
 
 let subscriptionListenerInitialized = false;
+let reinitializePromise = null;
+
+function isClientReady() {
+  return Boolean(client.info);
+}
+
+function waitForClientReady(timeoutMs = 45_000) {
+  if (isClientReady()) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Timeout aguardando cliente WhatsApp ficar pronto.'));
+    }, timeoutMs);
+
+    const onReady = () => {
+      cleanup();
+      resolve();
+    };
+
+    const onFailure = (reason) => {
+      cleanup();
+      reject(new Error(`Falha de autenticação durante espera: ${reason}`));
+    };
+
+    const onDisconnected = (reason) => {
+      cleanup();
+      reject(new Error(`Cliente desconectado durante espera: ${reason}`));
+    };
+
+    function cleanup() {
+      clearTimeout(timer);
+      client.off('ready', onReady);
+      client.off('auth_failure', onFailure);
+      client.off('disconnected', onDisconnected);
+    }
+
+    client.on('ready', onReady);
+    client.on('auth_failure', onFailure);
+    client.on('disconnected', onDisconnected);
+  });
+}
+
+async function reinitializeClient(reason = 'unknown') {
+  if (reinitializePromise) {
+    return reinitializePromise;
+  }
+
+  reinitializePromise = (async () => {
+    console.warn(`[bot] Reinicializando cliente WhatsApp (${reason})...`);
+
+    try {
+      await client.destroy();
+    } catch {
+      // Ignora erros ao destruir sessão antiga.
+    }
+
+    cleanupChromiumLockFiles();
+    client.initialize();
+    await waitForClientReady(60_000);
+    console.log('[bot] Cliente WhatsApp reinicializado com sucesso.');
+  })();
+
+  try {
+    await reinitializePromise;
+  } finally {
+    reinitializePromise = null;
+  }
+}
+
+function isRetryableSendError(err) {
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    msg.includes('detached frame') ||
+    msg.includes('execution context was destroyed') ||
+    msg.includes('target closed') ||
+    msg.includes('session closed') ||
+    msg.includes('not attached to an active page')
+  );
+}
 
 async function sendMessage(to, text) {
   if (!to) throw new Error('RECIPIENT_PHONE não configurado no .env');
 
   const rawNumber = to.replace('@c.us', '').replace(/\D/g, '');
-  console.log(`[bot] Resolvendo ID do número ${rawNumber}...`);
 
-  const numberId = await client.getNumberId(rawNumber);
-  if (!numberId) throw new Error(`Número ${rawNumber} não encontrado no WhatsApp.`);
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      await waitForClientReady();
 
-  console.log(`[bot] Enviando mensagem para ${numberId._serialized}...`);
-  await client.sendMessage(numberId._serialized, text);
-  console.log('[bot] Mensagem enviada com sucesso!');
+      console.log(`[bot] Resolvendo ID do número ${rawNumber}...`);
+      const numberId = await client.getNumberId(rawNumber);
+      if (!numberId) throw new Error(`Número ${rawNumber} não encontrado no WhatsApp.`);
+
+      console.log(`[bot] Enviando mensagem para ${numberId._serialized}...`);
+      await client.sendMessage(numberId._serialized, text);
+      console.log('[bot] Mensagem enviada com sucesso!');
+      return;
+    } catch (err) {
+      if (attempt === 1 && isRetryableSendError(err)) {
+        console.warn(`[bot] Erro transitório no envio para ${rawNumber}: ${err.message}`);
+        await reinitializeClient('retry-send-message');
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 function initBot() {
@@ -154,4 +250,11 @@ function showSubscriptionQr() {
   console.log(`[bot] Inscritos atuais: ${readSubscribers().length}\n`);
 }
 
-module.exports = { client, initBot, sendMessage, setupSubscriptionListener, showSubscriptionQr };
+module.exports = {
+  client,
+  initBot,
+  sendMessage,
+  setupSubscriptionListener,
+  showSubscriptionQr,
+  waitForClientReady,
+};
